@@ -6,13 +6,20 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
 from psycopg.rows import dict_row
 from model import WordCreate, WordUpdate
+from psycopg.errors import UniqueViolation
 
 load_dotenv(".env.local")
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 API_KEY = os.environ["API_KEY"]
+IS_PRODUCTION = os.environ.get("VERCEL_ENV") == "production"
 
-app = FastAPI(title="Hoshikotoba API")
+app = FastAPI(
+    title="Hoshikotoba API",
+    docs_url=None if IS_PRODUCTION else "/docs",
+    redoc_url=None if IS_PRODUCTION else "/redoc",
+    openapi_url=None if IS_PRODUCTION else "/openapi.json",
+)
 
 def get_connection():
     return psycopg.connect(DATABASE_URL, row_factory=dict_row)
@@ -20,7 +27,7 @@ def get_connection():
 
 def verify_api_key(x_api_key: str = Header(default="")):
     if not secrets.compare_digest(x_api_key, API_KEY):
-        raise HTTPException(status_code=401, detail="API key tidak valid")
+        raise HTTPException(status_code=401, detail="Invalid API key")
 
 
 @app.get("/")
@@ -62,30 +69,34 @@ def get_word(id: int):
             )
             word = cur.fetchone()
     if word is None:
-        raise HTTPException(status_code=404, detail="Kata tidak ditemukan")
+        raise HTTPException(status_code=404, detail="Word not found")
     return word
 
 @app.post("/words", status_code=201, dependencies=[Depends(verify_api_key)])
 def create_word(payload: WordCreate):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO words (word, reading, meaning, chapter, is_target, note)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING id, word, reading, meaning, chapter, is_target, note, created_at, updated_at
-                """,
-                (
-                    payload.word,
-                    payload.reading,
-                    payload.meaning,
-                    payload.chapter,
-                    payload.is_target,
-                    payload.note
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO words (word, reading, meaning, chapter, is_target, note)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    RETURNING id, word, reading, meaning, chapter, is_target, note, created_at, updated_at
+                    """,
+                    (
+                        payload.word,
+                        payload.reading,
+                        payload.meaning,
+                        payload.chapter,
+                        payload.is_target,
+                        payload.note
+                    )
                 )
-            )
-            new_word = cur.fetchone()
-        conn.commit()
+                new_word = cur.fetchone()
+            conn.commit()
+    except UniqueViolation:
+        raise HTTPException(status_code=409, detail="Word already exists in this chapter")
+
     return new_word
 
 @app.post("/words/batch", status_code=201, dependencies=[Depends(verify_api_key)])
@@ -124,27 +135,31 @@ def create_words(payload: list[WordCreate]):
 def update_word(id: int, payload: WordUpdate):
     data = payload.model_dump(exclude_unset=True)
     if not data:
-        raise HTTPException(status_code=422, detail="Tidak ada kolom yang diubah")
+        raise HTTPException(status_code=422, detail="No fields to update")
 
     set_clause = ", ".join(f"{column} = %s" for column in data)
     values = list(data.values()) + [id]
 
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                f"""
-                UPDATE words 
-                SET
-                    {set_clause}, updated_at = now()
-                WHERE id = %s
-                RETURNING id, word, reading, meaning, chapter, is_target, note, created_at, updated_at
-                """,
-                values
-            )
-            updated_word = cur.fetchone()
-        conn.commit()
-    if updated_word is None:
-        raise HTTPException(status_code=404, detail="Kata tidak ditemukan")
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    UPDATE words 
+                    SET
+                        {set_clause}, updated_at = now()
+                    WHERE id = %s
+                    RETURNING id, word, reading, meaning, chapter, is_target, note, created_at, updated_at
+                    """,
+                    values
+                )
+                updated_word = cur.fetchone()
+            conn.commit()
+        if updated_word is None:
+            raise HTTPException(status_code=404, detail="Word not found")
+    except UniqueViolation:
+        raise HTTPException(status_code=409, detail="Word already exists in the destination chapter")
+
     return updated_word
 
 @app.delete("/words/{id}", dependencies=[Depends(verify_api_key)])
@@ -162,5 +177,5 @@ def delete_word(id: int):
             word = cur.fetchone()
         conn.commit()
     if word is None:
-        raise HTTPException(status_code=404, detail="Kata tidak ditemukan")
+        raise HTTPException(status_code=404, detail="Word not found")
     return word
