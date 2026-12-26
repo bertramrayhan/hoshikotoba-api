@@ -32,6 +32,7 @@ def validate_is_target(value: bool | None):
     return value
 
 class WordCreate(BaseModel):
+    kanji: Annotated[str | None, AfterValidator(validate_optional_text)] = None
     word: Annotated[str, AfterValidator(validate_text)]
     reading: Annotated[str | None, AfterValidator(validate_optional_text)] = None
     meaning: Annotated[str, AfterValidator(validate_text)]
@@ -40,6 +41,7 @@ class WordCreate(BaseModel):
     note: Annotated[str | None, AfterValidator(validate_optional_text)] = None
     
 class WordUpdate(BaseModel):
+    kanji: Annotated[str | None, AfterValidator(validate_optional_text)] = None
     reading: Annotated[str | None, AfterValidator(validate_optional_text)] = None
     meaning: Annotated[str | None, AfterValidator(validate_required_text)] = None
     chapter: Annotated[int | None, AfterValidator(validate_chapter)] = None

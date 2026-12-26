@@ -46,7 +46,7 @@ def list_words():
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT id, word, reading, meaning, chapter, is_target,
+                SELECT id, kanji, word, reading, meaning, chapter, is_target,
                        note, created_at, updated_at
                 FROM words
                 ORDER BY chapter, id
@@ -60,7 +60,7 @@ def get_word(id: int):
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT id, word, reading, meaning, chapter, is_target,
+                SELECT id, kanji, word, reading, meaning, chapter, is_target,
                        note, created_at, updated_at
                 FROM words
                 WHERE id=%s
@@ -79,11 +79,12 @@ def create_word(payload: WordCreate):
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    INSERT INTO words (word, reading, meaning, chapter, is_target, note)
-                    VALUES (%s, %s, %s, %s, %s, %s)
-                    RETURNING id, word, reading, meaning, chapter, is_target, note, created_at, updated_at
+                    INSERT INTO words (kanji, word, reading, meaning, chapter, is_target, note)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id, kanji, word, reading, meaning, chapter, is_target, note, created_at, updated_at
                     """,
                     (
+                        payload.kanji,
                         payload.word,
                         payload.reading,
                         payload.meaning,
@@ -102,14 +103,15 @@ def create_word(payload: WordCreate):
 @app.post("/words/batch", status_code=201, dependencies=[Depends(verify_api_key)])
 def create_words(payload: list[WordCreate]):
     query = """
-    INSERT INTO words (word, reading, meaning, chapter, is_target, note)
-    VALUES (%s, %s, %s, %s, %s, %s)
+    INSERT INTO words (kanji, word, reading, meaning, chapter, is_target, note)
+    VALUES (%s, %s, %s, %s, %s, %s, %s)
     ON CONFLICT (word, chapter) DO NOTHING
-    RETURNING id, word, reading, meaning, chapter, is_target, note, created_at, updated_at
+    RETURNING id, kanji, word, reading, meaning, chapter, is_target, note, created_at, updated_at
     """
 
     values = [
         (
+            word.kanji,
             word.word,
             word.reading,
             word.meaning,
@@ -149,7 +151,7 @@ def update_word(id: int, payload: WordUpdate):
                     SET
                         {set_clause}, updated_at = now()
                     WHERE id = %s
-                    RETURNING id, word, reading, meaning, chapter, is_target, note, created_at, updated_at
+                    RETURNING id, kanji, word, reading, meaning, chapter, is_target, note, created_at, updated_at
                     """,
                     values
                 )

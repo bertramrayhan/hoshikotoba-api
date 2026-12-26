@@ -19,6 +19,7 @@ Hoshikotoba means “star words”. The API keeps the vocabulary in one place so
 - Add one word or a batch of words
 - Update selected fields with `PATCH`
 - Delete words
+- Optional kanji form stored separately from the kana word, filled in as kanji are learned
 - API-key protection for vocabulary endpoints
 - Input validation and normalization
 - Duplicate detection for the same word in the same chapter
@@ -57,6 +58,7 @@ X-API-Key: your-api-key
 
 ```json
 {
+  "kanji": "電車",
   "word": "でんしゃ",
   "reading": null,
   "meaning": "train",
@@ -65,6 +67,8 @@ X-API-Key: your-api-key
   "note": null
 }
 ```
+
+The `kanji` field is optional. It stays `null` until the kanji form of a word has been learned, so clients can show kana first and introduce kanji gradually.
 
 ### Add words in batch
 
@@ -103,20 +107,21 @@ X-API-Key: your-api-key
 
 ```json
 {
-  "meaning": "go to somewhere",
+  "kanji": "行きます",
   "is_target": true
 }
 ```
 
-The Japanese `word` itself cannot be changed through `PATCH`. To replace a word, delete the old record and create a new one.
+The Japanese `word` itself cannot be changed through `PATCH`. To replace a word, delete the old record and create a new one. The `kanji` form can be added or cleared through `PATCH` as kanji are learned.
 
 ## Data model
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `id` | integer | Generated | Unique word ID |
-| `word` | string | Yes | Japanese word |
-| `reading` | string or null | No | Reading, prepared for kanji vocabulary |
+| `kanji` | string or null | No | Kanji form, filled in once learned |
+| `word` | string | Yes | Japanese word in kana |
+| `reading` | string or null | No | Optional reading |
 | `meaning` | string | Yes | Meaning in Indonesian |
 | `chapter` | integer | Yes | Study chapter, from 1 to 150 |
 | `is_target` | boolean | No | Whether the word is currently being memorized |
@@ -128,7 +133,7 @@ The Japanese `word` itself cannot be changed through `PATCH`. To replace a word,
 
 - `word` and `meaning` cannot be empty or contain only whitespace.
 - Leading and trailing whitespace is removed from text fields.
-- Empty optional text is stored as `null`.
+- Empty optional text, including `kanji`, is stored as `null`.
 - `chapter` must be between 1 and 150.
 - `meaning`, `chapter`, and `is_target` cannot be set to `null` through `PATCH`.
 - Fields omitted from a `PATCH` request remain unchanged.
@@ -187,6 +192,7 @@ Run this SQL in your PostgreSQL database:
 ```sql
 CREATE TABLE words (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kanji TEXT,
     word TEXT NOT NULL,
     reading TEXT,
     meaning TEXT NOT NULL,
